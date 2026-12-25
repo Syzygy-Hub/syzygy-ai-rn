@@ -1,7 +1,11 @@
 export type { LLMProvider } from './LLMProvider';
-export type { LLMMessage, LLMRequest, MessageRole } from './LLMRequest';
+export type { LLMRequest, ResponseFormat, ToolChoice } from './LLMRequest';
+export { LLMMessage } from './LLMMessage';
+export type { LLMMessageOptions, MessageRole } from './LLMMessage';
+export { ContentPart } from './ContentPart';
+export type { FilePart, ImagePart, TextPart, ThinkingPart } from './ContentPart';
 export type { FinishReason, LLMResponse, TokenUsage } from './LLMResponse';
-export type { LLMChunk } from './LLMChunk';
+export type { LLMStreamEvent } from './LLMStreamEvent';
 export type { ToolCall } from './ToolCall';
 export type { ToolCallResult } from './ToolCallResult';
-export type { ChunkPhase, FinalPhase, StreamPhase } from './StreamContract';
+export type { ToolDefinition } from './ToolDefinition';

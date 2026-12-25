@@ -1,19 +1,27 @@
+import type { ContentPart } from './ContentPart';
 import type { ToolCall } from './ToolCall';
 
 export interface TokenUsage {
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
+  cachedPromptTokens?: number;
+  reasoningTokens?: number;
 }
 
-export type FinishReason = 'stop' | 'length' | 'tool_call' | 'content_filter' | 'error';
+export type FinishReason = 'stop' | 'length' | 'toolCall' | 'contentFilter' | 'error' | 'unknown';
 
 export interface LLMResponse {
+  /** The text parts joined together. */
   content: string;
-  tokenUsage?: TokenUsage;
+  parts: ContentPart[];
+  /** Tool calls requested by the model; empty when there are none. */
+  toolCalls: ToolCall[];
   finishReason?: FinishReason;
+  /** The provider's own finish reason string. */
+  rawFinishReason?: string;
+  tokenUsage?: TokenUsage;
   providerName?: string;
   modelName?: string;
-  /** Tool calls requested by the model. Absent when the model requested none. */
-  toolCalls?: ToolCall[];
+  id?: string;
 }

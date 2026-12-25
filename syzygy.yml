@@ -4,7 +4,7 @@ platform: rn
 language: typescript
 package_manager: npm
 license: MIT
-version: 3.0.0
-syzygy_foundation: ">=3.0.0"
-description: "AI layer contracts for React Native — LLMProvider, AgentProtocol, EmbeddingProvider, RAGProvider, MemoryManager"
-contracts: [LLMProvider, AgentProtocol, EmbeddingProvider, RAGProvider, MemoryManager, NamespacedMemoryManager, ToolCall]
+version: 3.5.0
+syzygy_foundation: ">=3.5.0"
+description: "AI layer for React Native — LLMProvider, OpenAI-compatible provider, tool-calling agent, EmbeddingProvider, RAGProvider, MemoryManager"
+contracts: [LLMProvider, AgentProtocol, AgentTool, EmbeddingProvider, RAGProvider, MemoryManager, NamespacedMemoryManager, ToolCall, HttpTransport]

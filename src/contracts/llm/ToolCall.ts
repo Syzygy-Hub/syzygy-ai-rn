@@ -9,6 +9,8 @@ export interface ToolCall {
   id: string;
   /** Name of the tool to invoke. */
   name: string;
-  /** JSON arguments for the tool. */
+  /** JSON arguments for the tool. Empty when the model's text could not be parsed. */
   arguments: JSONObject;
+  /** The raw argument text, set only when it could not be parsed into an object. */
+  invalidArguments?: string;
 }

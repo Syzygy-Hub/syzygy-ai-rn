@@ -1,3 +1,5 @@
+import type { CancellationSignal } from '../CancellationSignal';
+import type { LLMMessage } from '../llm/LLMMessage';
 import type { AgentTool } from './AgentTool';
 
 /** Default maximum number of agent steps when `AgentRequest.maxSteps` is not provided. */
@@ -19,11 +21,18 @@ export function resolveMaxSteps(maxSteps?: number): number {
 export interface AgentRequest {
   input: string;
   tools?: AgentTool[];
+  /** Earlier messages of the conversation, sent before `input`. */
+  history?: LLMMessage[];
   /**
-   * Maximum number of agent steps before the run is terminated.
-   * Default: 10. Exceeding the limit yields a truncated response.
-   * Values < 1 are clamped to 1. See {@link resolveMaxSteps}.
+   * Maximum number of model calls. Default: 10. Values < 1 are clamped to 1.
+   * See {@link resolveMaxSteps}.
    */
   maxSteps?: number;
+  /** Once this many tokens have been used, no further tools are run. */
+  maxTotalTokens?: number;
+  /** Time limit for the whole run, in milliseconds. */
+  timeoutMs?: number;
   metadata?: Record<string, string>;
+  /** Cancels the run. */
+  signal?: CancellationSignal;
 }

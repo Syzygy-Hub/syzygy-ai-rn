@@ -1,5 +1,6 @@
 import { SyzygyTimestamp } from 'syzygy-foundation-rn';
-import type { LLMRequest, LLMMessage } from '../contracts/llm/LLMRequest';
+import type { LLMRequest } from '../contracts/llm/LLMRequest';
+import { LLMMessage } from '../contracts/llm/LLMMessage';
 import type { Embedding } from '../contracts/embeddings/Embedding';
 import type { RAGChunk } from '../contracts/rag/RAGChunk';
 import type { AgentResult } from '../contracts/agent/AgentResult';
@@ -7,7 +8,7 @@ import type { MemoryEntry } from '../contracts/memory/MemoryEntry';
 
 describe('SyzygyAI Contract Smoke Tests', () => {
   it('LLMRequest is constructible', () => {
-    const msg: LLMMessage = { role: 'user', content: 'hi' };
+    const msg = new LLMMessage('user', 'hi');
     const req: LLMRequest = { messages: [msg], model: 'test' };
     expect(req.model).toBe('test');
   });
@@ -23,7 +24,12 @@ describe('SyzygyAI Contract Smoke Tests', () => {
   });
 
   it('AgentResult has finalAnswer', () => {
-    const result: AgentResult = { finalAnswer: '42', steps: [] };
+    const result: AgentResult = {
+      finalAnswer: '42',
+      steps: [],
+      stopReason: 'completed',
+      messages: [],
+    };
     expect(result.finalAnswer).toBe('42');
   });
 

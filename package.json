@@ -1,6 +1,6 @@
 {
   "name": "syzygy-ai-rn",
-  "version": "3.0.0",
+  "version": "3.5.0",
   "author": "Ayush Kumar Sethi (https://github.com/aks5686)",
   "description": "AI layer contracts for the Syzygy React Native ecosystem",
   "license": "MIT",
@@ -30,7 +30,7 @@
     "prepare": "npm run build"
   },
   "dependencies": {
-    "syzygy-foundation-rn": "^3.0.0"
+    "syzygy-foundation-rn": "^3.5.0"
   },
   "devDependencies": {
     "typescript": "^5.4.0",

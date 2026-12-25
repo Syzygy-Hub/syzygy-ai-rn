@@ -11,9 +11,10 @@ import { SyzygyTimestamp, createSyzygyTimestamp } from 'syzygy-foundation-rn';
 import type { AgentTool } from '../contracts/agent/AgentTool';
 import type { ToolCall } from '../contracts/llm/ToolCall';
 import type { ToolCallResult } from '../contracts/llm/ToolCallResult';
-import type { LLMMessage, LLMRequest, MessageRole } from '../contracts/llm/LLMRequest';
+import type { LLMRequest } from '../contracts/llm/LLMRequest';
+import { LLMMessage } from '../contracts/llm/LLMMessage';
+import type { MessageRole } from '../contracts/llm/LLMMessage';
 import type { LLMResponse, TokenUsage, FinishReason } from '../contracts/llm/LLMResponse';
-import type { LLMChunk } from '../contracts/llm/LLMChunk';
 import type { AIErrorCode } from '../contracts/AIError';
 import { AIError } from '../contracts/AIError';
 import type { RAGChunk } from '../contracts/rag/RAGChunk';
@@ -52,12 +53,10 @@ const _toolCallRes: ToolCallResult = {
 // ── LLMRequest / LLMMessage ────────────────────────────────────────────────
 
 const _role: MessageRole = 'tool';
-const _msg: LLMMessage = {
-  role: 'assistant',
-  content: 'hi',
+const _msg = new LLMMessage('assistant', 'hi', {
   toolCalls: [_toolCallReq],
   toolCallResult: _toolCallRes,
-};
+});
 const _req: LLMRequest = {
   messages: [_msg],
   model: 'gpt-4',
@@ -71,16 +70,10 @@ const _usage: TokenUsage = { promptTokens: 10, completionTokens: 20, totalTokens
 const _finish: FinishReason = 'stop';
 const _res: LLMResponse = {
   content: 'answer',
+  parts: [{ type: 'text', text: 'answer' }],
+  toolCalls: [],
   tokenUsage: _usage,
   finishReason: _finish,
-  providerName: 'openai',
-  modelName: 'gpt-4',
-};
-
-// ── LLMChunk ───────────────────────────────────────────────────────────────
-
-const _chunk: LLMChunk = {
-  content: 'tok',
   providerName: 'openai',
   modelName: 'gpt-4',
 };
@@ -88,8 +81,8 @@ const _chunk: LLMChunk = {
 // ── AIError ────────────────────────────────────────────────────────────────
 
 const _errCode: AIErrorCode = 'rate_limited';
-const _err = new AIError(_errCode, 'Too many requests', 5000);
-const _errNoRetry = new AIError('network_error', 'Timeout');
+const _err = new AIError(_errCode, 'Too many requests', { retryAfterMs: 5000 });
+const _errNoRetry = new AIError('network', 'Offline');
 
 // ── RAGChunk ───────────────────────────────────────────────────────────────
 
@@ -229,14 +222,15 @@ describe('contractParity', () => {
   it('LLMResponse accepts toolCalls', () => {
     const res: LLMResponse = {
       content: '',
-      finishReason: 'tool_call',
+      parts: [],
+      finishReason: 'toolCall',
       toolCalls: [{ id: 'tc-1', name: 'search', arguments: {} }],
     };
-    expect(res.toolCalls?.[0].name).toBe('search');
+    expect(res.toolCalls[0].name).toBe('search');
   });
 
-  it('LLMResponse without toolCalls leaves toolCalls undefined', () => {
-    expect(_res.toolCalls).toBeUndefined();
+  it('LLMResponse without tool calls has an empty list', () => {
+    expect(_res.toolCalls).toEqual([]);
   });
 
   it('MessageRole includes tool value', () => {
@@ -255,11 +249,6 @@ describe('contractParity', () => {
   it('LLMResponse has providerName and modelName', () => {
     expect(_res.providerName).toBe('openai');
     expect(_res.modelName).toBe('gpt-4');
-  });
-
-  it('LLMChunk has providerName and modelName', () => {
-    expect(_chunk.providerName).toBe('openai');
-    expect(_chunk.modelName).toBe('gpt-4');
   });
 
   it('NamespacedMemoryManager shape has distinct namespaced methods', () => {

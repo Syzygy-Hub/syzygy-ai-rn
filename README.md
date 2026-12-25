@@ -1,4 +1,4 @@
-[![React Native](https://img.shields.io/badge/React%20Native-TypeScript-7F77DD?style=flat)](https://reactnative.dev/) [![TypeScript](https://img.shields.io/badge/TypeScript-5.0-1D9E75?logo=typescript&logoColor=white&style=flat)](https://typescriptlang.org) [![CI](https://img.shields.io/github/actions/workflow/status/Syzygy-Hub/syzygy-ai-rn/ci.yml?label=ci&style=flat)](https://github.com/Syzygy-Hub/syzygy-ai-rn/actions/workflows/ci.yml) [![Version](https://img.shields.io/badge/version-3.0.0-D85A30?style=flat)](https://github.com/Syzygy-Hub/syzygy-ai-rn/releases) [![License](https://img.shields.io/badge/License-MIT-green?style=flat)](LICENSE)
+[![React Native](https://img.shields.io/badge/React%20Native-TypeScript-7F77DD?style=flat)](https://reactnative.dev/) [![TypeScript](https://img.shields.io/badge/TypeScript-5.0-1D9E75?logo=typescript&logoColor=white&style=flat)](https://typescriptlang.org) [![CI](https://img.shields.io/github/actions/workflow/status/Syzygy-Hub/syzygy-ai-rn/ci.yml?label=ci&style=flat)](https://github.com/Syzygy-Hub/syzygy-ai-rn/actions/workflows/ci.yml) [![Version](https://img.shields.io/badge/version-3.5.0-D85A30?style=flat)](https://github.com/Syzygy-Hub/syzygy-ai-rn/releases) [![License](https://img.shields.io/badge/License-MIT-green?style=flat)](LICENSE)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Syzygy-Hub/.github/main/brand/assets/banners/syzygy-banner-dark-1200.png">
@@ -7,14 +7,11 @@
 
 # syzygy-ai-rn
 
-AI layer contracts for the Syzygy React Native ecosystem — providing LLMProvider, AgentProtocol, EmbeddingProvider, RAGProvider, and MemoryManager interfaces.
+The AI layer of the Syzygy React Native ecosystem: an LLM provider for OpenAI-compatible servers, a tool-calling agent, and contracts for embeddings, retrieval and memory.
 
 ## About
 
-syzygy-ai-rn defines the AI integration contracts that sit on top of the Syzygy Foundation layer. It provides abstract interfaces for LLM backends, agentic ReAct loops, retrieval-augmented generation, text embeddings, and conversation memory management. Nothing in this layer has concrete behaviour — swap any AI provider by conforming to these contracts.
-
-> **v3.0.0 — Contract Alignment with Foundation 3.0.0**
-> This release moves memory timestamps to `SyzygyTimestamp`, moves RAG result limiting to `RAGOptions.maxResults`, consolidates tool calling on a single `ToolCall` contract, and gives `NamespacedMemoryManager` distinct method names. No concrete implementations are included — swap any AI provider by conforming to these contracts.
+syzygy-ai-rn sits on top of the Syzygy Foundation layer. It ships `OpenAICompatibleProvider` (complete and streaming) and `Agent` (tool calling), and defines contracts for retrieval-augmented generation, text embeddings and conversation memory. It has no third-party dependencies.
 
 ## Role in the Syzygy Ecosystem
 
@@ -26,60 +23,170 @@ Full ecosystem architecture: [ecosystem-fragment.md](https://github.com/Syzygy-H
 
 | Contract | Description |
 |---|---|
-| `LLMProvider` | Abstract interface for LLM backend integration |
-| `AgentProtocol` | ReAct loop contract (Reason → Act → Observe) |
+| `LLMProvider` | LLM backend: `complete` and `stream` (implemented by `OpenAICompatibleProvider`) |
+| `AgentProtocol` | Tool-calling loop (implemented by `Agent`) |
+| `HttpTransport` | How the provider sends HTTP (default `XhrTransport`) |
 | `RAGProvider` | Retrieval-augmented generation interface |
 | `MemoryManager` | Conversation context management contract |
 | `EmbeddingProvider` | Abstract interface for generating text embeddings |
 
-## What's New in v3.0.0
+## What's New in v3.5.0
 
-- **Breaking:** requires `syzygy-foundation-rn` `>=3.0.0`.
-- **Breaking:** `NamespacedMemoryManager` uses distinct method names (`addToNamespace`, `retrieveFromNamespace`, `deleteEntry`, `clearNamespace`) instead of overloads, matching the Flutter contract.
-- **Breaking:** `RAGProvider.retrieve(query, options?)` no longer takes a positional result-count parameter. Use `RAGOptions.maxResults` (default `DEFAULT_MAX_RESULTS` = 10, values < 1 clamped to 1 via `resolveMaxResults()`).
-- **Breaking:** `MemoryEntry.timestamp` and `ConversationTurn.timestamp` are now `SyzygyTimestamp` (from `syzygy-foundation-rn`) instead of `number`; the former millisecond bridge field is removed.
-- **Breaking:** tool calling is consolidated on a single `ToolCall` contract (`id`, `name`, `arguments: JSONObject`); the former separate request type is removed and `LLMMessage.toolCalls` is `ToolCall[]`.
-- `LLMRequest.tools?: AgentTool[]` and `LLMResponse.toolCalls?: ToolCall[]` enable tool calling at the LLM layer.
-- `DEFAULT_MAX_STEPS` and `resolveMaxSteps()` helper for `AgentRequest.maxSteps` (default 10, values < 1 clamped to 1).
+`OpenAICompatibleProvider`, `Agent`, typed stream events, multi-part messages and a new error model. This release has breaking changes; see [CHANGELOG.md](CHANGELOG.md) for each one and how to migrate.
 
-## What's New in v1.1.0
-
-- **Structured Tool Calling** — `ToolCall` and `ToolCallResult` contracts; `LLMMessage` now carries `toolCalls` and `toolCallResult`; `MessageRole` gains `'tool'`.
-- **Typed Error Model** — `AIError` class with `AIErrorCode` union (`authentication_failure`, `rate_limited`, `network_error`, `invalid_request`, `provider_failure`, `cancelled`).
-- **Shared JSON Value Model** — `JSONValue`, `JSONObject`, `JSONArray`; used by `ToolCall.arguments`. (`AgentTool`/`AgentStep` still use `Record<string, unknown>`.)
-- **Operational Metadata** — `requestId`/`correlationId` on `LLMRequest`; `providerName`/`modelName` on `LLMResponse` and `LLMChunk`.
-- **Stream Semantics** — `StreamContract` namespace documents the stream lifecycle (OPEN → CHUNK → FINAL → CLOSED).
-- **RAG improvements** — `RAGChunk` gains optional `id?`, `source`, `documentId`.
-- **Memory improvements** — new `NamespacedMemoryManager` interface extends `MemoryManager` with `addToNamespace`/`retrieveFromNamespace`/`deleteEntry`/`clearNamespace`; `MemoryEntry` and `ConversationTurn` gained a millisecond bridge field (removed in v3.0.0, see above).
-
-- **Contract parity tests** — `contractParity.test.ts` compile-checks all contract shapes.
-
-
-### RAG
+## Quick start
 
 ```typescript
-const chunks = await rag.retrieve('how do I reset my password?', {
-  maxResults: 5,        // default 10
-  scoreThreshold: 0.7,
-})
-```
+import { LLMMessage, OpenAICompatibleProvider } from 'syzygy-ai-rn'
 
-### Tool calling
-
-```typescript
-const response = await llm.complete({ messages, model, tools: [searchTool] })
-for (const call of response.toolCalls ?? []) {
-  // call.id, call.name, call.arguments
+export async function ask(sessionToken: string, question: string): Promise<string> {
+  const provider = new OpenAICompatibleProvider({
+    baseUrl: 'https://api.your-app.example/v1', // your server, which holds the provider key
+    headers: { Authorization: `Bearer ${sessionToken}` },
+  })
+  const response = await provider.complete({
+    model: 'your-model',
+    messages: [new LLMMessage('user', question)],
+  })
+  return response.content
 }
 ```
 
-### Timestamps
+## API keys
+
+**Never put a provider API key inside an app.** Anyone can extract it from the app and spend your money.
+
+- **Production:** point `baseUrl` at your own server. It holds the provider key and checks the app user's login. Send the login token in `headers` and give no `apiKey`.
+- **A key in the app** is only for local testing, or when each user enters their own.
+
+```typescript
+import { OpenAICompatibleProvider } from 'syzygy-ai-rn'
+
+// Production: your server adds the provider key.
+export const viaYourServer = (sessionToken: string): OpenAICompatibleProvider =>
+  new OpenAICompatibleProvider({
+    baseUrl: 'https://api.your-app.example/v1',
+    headers: { Authorization: `Bearer ${sessionToken}` },
+  })
+
+// Each user brings their own key, kept in the device's secure storage.
+export const withUsersKey = (readKey: () => Promise<string | null>): OpenAICompatibleProvider =>
+  new OpenAICompatibleProvider({ baseUrl: 'https://llm.example/v1', apiKey: readKey })
+```
+
+Plain `http` is rejected except for `localhost`, `127.0.0.1` and `[::1]`, unless `allowInsecureHttp` is set.
+
+## Streaming
+
+```typescript
+import { LLMMessage } from 'syzygy-ai-rn'
+import type { LLMProvider, LLMResponse } from 'syzygy-ai-rn'
+
+export async function streamAnswer(
+  provider: LLMProvider,
+  onText: (text: string) => void,
+  signal?: AbortSignal,
+): Promise<LLMResponse | undefined> {
+  const request = { model: 'your-model', messages: [new LLMMessage('user', 'Hello')], signal }
+  for await (const event of provider.stream(request)) {
+    if (event.type === 'textDelta') onText(event.text)
+    if (event.type === 'done') return event.response
+  }
+  return undefined
+}
+```
+
+Events are `textDelta`, `thinkingDelta`, `toolCallStart`, `toolCallDelta`, `toolCallEnd`, `usage` and `done`. There is exactly one `done` and it is last. A failure makes the loop throw, with no `done`. Leaving the loop, or aborting the signal, cancels the HTTP request.
+
+## Tools and agent
+
+```typescript
+import { Agent, JSONValue } from 'syzygy-ai-rn'
+import type { AgentTool, LLMProvider } from 'syzygy-ai-rn'
+
+const add: AgentTool = {
+  name: 'add',
+  description: 'Adds two numbers',
+  inputSchema: {
+    type: 'object',
+    properties: { a: { type: 'number' }, b: { type: 'number' } },
+    required: ['a', 'b'],
+  },
+  execute: async (args) => {
+    const sum = (JSONValue.number(args.a) ?? 0) + (JSONValue.number(args.b) ?? 0)
+    return { output: String(sum) }
+  },
+}
+
+export async function calculate(provider: LLMProvider): Promise<string> {
+  const agent = new Agent({
+    provider,
+    model: 'your-model',
+    systemPrompt: 'Answer briefly.',
+    approve: async (call) => call.name === 'add', // asked for tools with requiresApproval
+  })
+  const result = await agent.run({ input: 'What is 2 + 3?', tools: [add], maxSteps: 5 })
+  return result.stopReason === 'completed' ? result.finalAnswer : `Stopped: ${result.stopReason}`
+}
+```
+
+- `maxSteps` is the maximum number of model calls (default 10). Tool calls from the last allowed call are not run; `stopReason` is `maxSteps`.
+- `maxTotalTokens` and `timeoutMs` limit the whole run. Pass `history: result.messages` to continue a conversation.
+- Unknown tools, bad arguments, denied approvals, timeouts and thrown errors are reported to the model as error results. Exception text is never sent.
+- A tool that times out cannot be stopped from outside; its late result is ignored.
+
+## Errors
+
+Every failure is an `AIError` with a `code`, and where relevant `status`, `retryAfterMs` and `cause`. Nothing is retried automatically.
+
+```typescript
+import { AIError } from 'syzygy-ai-rn'
+
+export function describe(error: unknown): string {
+  if (!(error instanceof AIError)) return 'Unexpected error'
+  switch (error.code) {
+    case 'authentication':
+      return 'Please sign in again'
+    case 'rate_limited':
+      return `Try again in ${Math.ceil((error.retryAfterMs ?? 1000) / 1000)} s`
+    default:
+      return error.message
+  }
+}
+```
+
+Codes: `authentication`, `permission_denied`, `rate_limited`, `network`, `timeout`, `invalid_request`, `not_found`, `context_length_exceeded`, `provider`, `invalid_response`, `stream_interrupted`, `cancelled`.
+
+## Transport
+
+The default `XhrTransport` uses `XMLHttpRequest`, because React Native's `fetch` cannot stream. Pass `transport` to use your own `HttpTransport`.
+
+- `XMLHttpRequest` follows redirects and cannot be told not to. A redirected response is rejected with a `provider` error, but the redirected request has already been made, and whether `Authorization` went with it is up to the platform. Point `baseUrl` at an address that does not redirect.
+- `timeoutMs` (default 60000) limits the whole call for `complete`; for `stream` it is the longest wait without receiving anything.
+- Bodies and keys are never logged.
+
+## RAG
+
+```typescript
+import type { RAGChunk, RAGProvider } from 'syzygy-ai-rn'
+
+export const search = (rag: RAGProvider): Promise<RAGChunk[]> =>
+  rag.retrieve('how do I reset my password?', { maxResults: 5, scoreThreshold: 0.7 })
+```
+
+## Timestamps
 
 ```typescript
 import { SyzygyTimestamp, createSyzygyTimestamp } from 'syzygy-foundation-rn'
+import type { MemoryEntry } from 'syzygy-ai-rn'
 
-const entry: MemoryEntry = { id: '1', content: 'fact', type: 'fact', timestamp: SyzygyTimestamp.now() }
-const fixed = createSyzygyTimestamp(1_700_000_000_000)
+export const entry: MemoryEntry = {
+  id: '1',
+  content: 'fact',
+  type: 'fact',
+  timestamp: SyzygyTimestamp.now(),
+}
+export const fixed = createSyzygyTimestamp(1_700_000_000_000)
 ```
 
 ## Release Process
@@ -105,7 +212,7 @@ For the full release standard see the [Syzygy-Hub/.github release standard](http
 - React Native 0.71+
 - TypeScript 5+
 - Node.js 20+
-- syzygy-foundation-rn 3.0.0+
+- syzygy-foundation-rn 3.5.0+
 
 ## Installation
 
@@ -114,7 +221,7 @@ npm install syzygy-ai-rn
 ```
 
 ```typescript
-import { LLMProvider, AgentProtocol } from 'syzygy-ai-rn'
+import type { LLMProvider, AgentProtocol } from 'syzygy-ai-rn'
 ```
 
 ## Architecture
