@@ -1,25 +1,21 @@
-export type { LLMProvider } from './contracts/llm/LLMProvider';
-export type { LLMMessage, LLMRequest, MessageRole } from './contracts/llm/LLMRequest';
-export type { FinishReason, LLMResponse, TokenUsage } from './contracts/llm/LLMResponse';
-export type { LLMChunk } from './contracts/llm/LLMChunk';
-export type { ToolCall } from './contracts/llm/ToolCall';
-export type { ToolCallResult } from './contracts/llm/ToolCallResult';
-export type { ChunkPhase, FinalPhase, StreamPhase } from './contracts/llm/StreamContract';
-export type { AgentProtocol } from './contracts/agent/AgentProtocol';
-export type { AgentRequest } from './contracts/agent/AgentRequest';
-export { DEFAULT_MAX_STEPS, resolveMaxSteps } from './contracts/agent/AgentRequest';
-export type { AgentTool, ToolInput, ToolResult, ToolSchema } from './contracts/agent/AgentTool';
-export type { AgentStep } from './contracts/agent/AgentStep';
-export type { AgentResult } from './contracts/agent/AgentResult';
-export type { EmbeddingProvider } from './contracts/embeddings/EmbeddingProvider';
-export type { Embedding } from './contracts/embeddings/Embedding';
-export type { RAGOptions, RAGProvider } from './contracts/rag/RAGProvider';
-export { DEFAULT_MAX_RESULTS, resolveMaxResults } from './contracts/rag/RAGProvider';
-export type { RAGChunk } from './contracts/rag/RAGChunk';
-export type { MemoryManager } from './contracts/memory/MemoryManager';
-export type { NamespacedMemoryManager } from './contracts/memory/NamespacedMemoryManager';
-export type { MemoryEntry } from './contracts/memory/MemoryEntry';
-export type { ConversationTurn, TurnRole } from './contracts/memory/ConversationTurn';
-export type { JSONValue, JSONObject, JSONArray } from './types/JSONValue';
-export type { AIErrorCode } from './contracts/AIError';
+export * from './contracts/llm';
+export * from './contracts/agent';
+export * from './contracts/embeddings';
+export * from './contracts/rag';
+export * from './contracts/memory';
+export type { CancellationSignal } from './contracts/CancellationSignal';
 export { AIError } from './contracts/AIError';
+export type { AIErrorCode, AIErrorOptions } from './contracts/AIError';
+export { JSONValue } from './types/JSONValue';
+export type { JSONObject, JSONArray } from './types/JSONValue';
+export { Agent } from './agent/Agent';
+export type { AgentOptions } from './agent/Agent';
+export {
+  OpenAICompatibleProvider,
+  DEFAULT_REQUEST_TIMEOUT_MS,
+} from './providers/OpenAICompatibleProvider';
+export type { OpenAICompatibleConfig } from './providers/OpenAICompatibleProvider';
+export type { HttpTransport, TransportHandlers, TransportRequest } from './providers/HttpTransport';
+export { XhrTransport } from './providers/XhrTransport';
+export type { XhrLike } from './providers/XhrTransport';
+export { SYZYGY_AI_VERSION } from './version';

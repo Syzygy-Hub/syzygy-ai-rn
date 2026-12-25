@@ -1,15 +1,14 @@
-import type { AgentTool } from '../agent/AgentTool';
-import type { ToolCall } from './ToolCall';
-import type { ToolCallResult } from './ToolCallResult';
+import type { JSONObject } from '../../types/JSONValue';
+import type { CancellationSignal } from '../CancellationSignal';
+import type { LLMMessage } from './LLMMessage';
+import type { ToolDefinition } from './ToolDefinition';
 
-export type MessageRole = 'user' | 'assistant' | 'system' | 'tool';
+export type ToolChoice = 'auto' | 'none' | 'required' | { type: 'tool'; name: string };
 
-export interface LLMMessage {
-  role: MessageRole;
-  content: string;
-  toolCalls?: ToolCall[];
-  toolCallResult?: ToolCallResult;
-}
+export type ResponseFormat =
+  | { type: 'text' }
+  | { type: 'jsonObject' }
+  | { type: 'jsonSchema'; name: string; schema: JSONObject; strict: boolean };
 
 export interface LLMRequest {
   messages: LLMMessage[];
@@ -19,7 +18,16 @@ export interface LLMRequest {
   topP?: number;
   stopSequences?: string[];
   /** Tools the model may call. When omitted, no tools are offered. */
-  tools?: AgentTool[];
+  tools?: ToolDefinition[];
+  toolChoice?: ToolChoice;
+  responseFormat?: ResponseFormat;
+  /**
+   * In milliseconds. For `complete`, the limit for the whole call; for `stream`, the longest
+   * wait without receiving anything.
+   */
+  timeoutMs?: number;
   requestId?: string;
   correlationId?: string;
+  /** Cancels the request. */
+  signal?: CancellationSignal;
 }
