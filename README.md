@@ -1,4 +1,4 @@
-[![React Native](https://img.shields.io/badge/React%20Native-TypeScript-7F77DD?style=flat)](https://reactnative.dev/) [![TypeScript](https://img.shields.io/badge/TypeScript-5.0-1D9E75?logo=typescript&logoColor=white&style=flat)](https://typescriptlang.org) [![CI](https://img.shields.io/github/actions/workflow/status/Syzygy-Hub/syzygy-ai-rn/ci.yml?label=ci&style=flat)](https://github.com/Syzygy-Hub/syzygy-ai-rn/actions/workflows/ci.yml) [![Version](https://img.shields.io/badge/version-3.5.0-D85A30?style=flat)](https://github.com/Syzygy-Hub/syzygy-ai-rn/releases) [![License](https://img.shields.io/badge/License-MIT-green?style=flat)](LICENSE)
+[![React Native](https://img.shields.io/badge/React%20Native-TypeScript-7F77DD?style=flat)](https://reactnative.dev/) [![TypeScript](https://img.shields.io/badge/TypeScript-5.0-1D9E75?logo=typescript&logoColor=white&style=flat)](https://typescriptlang.org) [![CI](https://img.shields.io/github/actions/workflow/status/Syzygy-Hub/syzygy-ai-rn/ci.yml?label=ci&style=flat)](https://github.com/Syzygy-Hub/syzygy-ai-rn/actions/workflows/ci.yml) [![Version](https://img.shields.io/badge/version-3.5.7-D85A30?style=flat)](https://github.com/Syzygy-Hub/syzygy-ai-rn/releases) [![License](https://img.shields.io/badge/License-MIT-green?style=flat)](LICENSE)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Syzygy-Hub/.github/main/brand/assets/banners/syzygy-banner-dark-1200.png">
@@ -7,11 +7,11 @@
 
 # syzygy-ai-rn
 
-The AI layer of the Syzygy React Native ecosystem: an LLM provider for OpenAI-compatible servers, a tool-calling agent, and contracts for embeddings, retrieval and memory.
+The AI layer of the Syzygy React Native ecosystem: LLM providers for OpenAI-compatible servers, Claude and any other server, a fake provider for demos, a tool-calling agent, in-memory memory and search, and a contract for embeddings.
 
 ## About
 
-syzygy-ai-rn sits on top of the Syzygy Foundation layer. It ships `OpenAICompatibleProvider` (complete and streaming) and `Agent` (tool calling), and defines contracts for retrieval-augmented generation, text embeddings and conversation memory. It has no third-party dependencies.
+syzygy-ai-rn sits on top of the Syzygy Foundation layer. It ships `OpenAICompatibleProvider`, `ClaudeProvider`, `CustomLLMProvider` and `FakeLLMProvider` (all with complete and streaming), `Agent` (tool calling), `InMemoryMemoryManager`, `InMemoryRAGProvider`, and a contract for text embeddings. It has no third-party dependencies.
 
 ## Role in the Syzygy Ecosystem
 
@@ -23,11 +23,11 @@ Full ecosystem architecture: [ecosystem-fragment.md](https://github.com/Syzygy-H
 
 | Contract | Description |
 |---|---|
-| `LLMProvider` | LLM backend: `complete` and `stream` (implemented by `OpenAICompatibleProvider`) |
+| `LLMProvider` | LLM backend: `complete` and `stream` (implemented by `OpenAICompatibleProvider`, `ClaudeProvider`, `CustomLLMProvider`, `FakeLLMProvider`) |
 | `AgentProtocol` | Tool-calling loop (implemented by `Agent`) |
 | `HttpTransport` | How the provider sends HTTP (default `XhrTransport`) |
-| `RAGProvider` | Retrieval-augmented generation interface |
-| `MemoryManager` | Conversation context management contract |
+| `RAGProvider` | Retrieval (implemented by `InMemoryRAGProvider`) |
+| `MemoryManager` | Conversation memory (implemented by `InMemoryMemoryManager`) |
 | `EmbeddingProvider` | Abstract interface for generating text embeddings |
 
 ## What's New in v3.5.0
@@ -75,6 +75,74 @@ export const withUsersKey = (readKey: () => Promise<string | null>): OpenAICompa
 ```
 
 Plain `http` is rejected except for `localhost`, `127.0.0.1` and `[::1]`, unless `allowInsecureHttp` is set.
+
+## Claude
+
+```typescript
+import { ClaudeProvider } from 'syzygy-ai-rn'
+
+// Each user brings their own key. It is read on every request and never logged.
+export const claude = (readKey: () => Promise<string | null>): ClaudeProvider =>
+  new ClaudeProvider({ apiKey: readKey })
+```
+
+It calls `POST {baseUrl}/v1/messages` with `anthropic-version: 2026-10-21`; `maxTokens` defaults to 16000.
+
+- `temperature` and `topP` are **never sent**: this API version rejects them.
+- The `jsonObject` response format and file parts fail with `invalid_request`; use `jsonSchema`.
+- Thinking parts are returned but not sent back.
+- A redirected reply is rejected, but with the default transport the redirected request has already been made (see [Transport](#transport)), so give a `baseUrl` that does not redirect.
+
+## Any other server
+
+```typescript
+import { CustomLLMProvider } from 'syzygy-ai-rn'
+import type { LLMResponse } from 'syzygy-ai-rn'
+
+const reply = (content: string): LLMResponse => ({ content, parts: [], toolCalls: [] })
+
+// A made-up server: the body is the reply; a stream is one word per line, then END.
+export const custom = new CustomLLMProvider({
+  buildRequest: (request, { stream }) => ({
+    url: 'https://llm.your-app.example/generate',
+    body: JSON.stringify({ prompt: request.messages.map((m) => m.text).join('\n'), stream }),
+  }),
+  parseResponse: (body) => reply(body),
+  streamReader: () => {
+    let text = ''
+    return (line) => {
+      if (line === 'END') return [{ type: 'done', response: reply(text) }]
+      text += line
+      return [{ type: 'textDelta', text: line }]
+    }
+  },
+})
+```
+
+The library does transport, the https rule, timeouts, cancellation, HTTP errors and `stream_interrupted` when no `done` arrives.
+
+## Demo and tests
+
+`new FakeLLMProvider()` needs no key or network. "dark mode" or "light mode" in the last user message asks for the `set_theme` tool; a tool result gets "Done."; anything else gets a demo reply. `delayMs` (default 30) sets the pace and `failWith` makes it fail with an `AIError` code.
+
+## Memory and search
+
+Both keep everything in memory only.
+
+```typescript
+import { InMemoryMemoryManager, InMemoryRAGProvider } from 'syzygy-ai-rn'
+import { SyzygyTimestamp } from 'syzygy-foundation-rn'
+
+export async function remember(): Promise<void> {
+  const memory = new InMemoryMemoryManager()
+  await memory.add({ id: '1', content: 'likes tea', type: 'fact', timestamp: SyzygyTimestamp.now() })
+  await memory.retrieve('tea', 5)
+
+  const rag = new InMemoryRAGProvider()
+  await rag.add({ id: 'help', text: 'Reset your password in Settings', metadata: { area: 'auth' } })
+  await rag.retrieve('reset password', { metadata: { area: 'auth' }, scoreThreshold: 0.5 })
+}
+```
 
 ## Streaming
 
@@ -155,13 +223,15 @@ export function describe(error: unknown): string {
 }
 ```
 
+Where a Foundation `SyzygyError` is needed (an error view, `isRetryable`), pass `error.toSyzygyError()`: `AIError.code` stays a string, so the Foundation code is `error.foundationCode`.
+
 Codes: `authentication`, `permission_denied`, `rate_limited`, `network`, `timeout`, `invalid_request`, `not_found`, `context_length_exceeded`, `provider`, `invalid_response`, `stream_interrupted`, `cancelled`.
 
 ## Transport
 
 The default `XhrTransport` uses `XMLHttpRequest`, because React Native's `fetch` cannot stream. Pass `transport` to use your own `HttpTransport`.
 
-- `XMLHttpRequest` follows redirects and cannot be told not to. A redirected response is rejected with a `provider` error, but the redirected request has already been made, and whether `Authorization` went with it is up to the platform. Point `baseUrl` at an address that does not redirect.
+- `XMLHttpRequest` follows redirects and cannot be told not to. A redirected response is rejected with a `provider` error, but the redirected request has already been made, and whether `Authorization` or `x-api-key` went with it is up to the platform. Point `baseUrl` at an address that does not redirect.
 - `timeoutMs` (default 60000) limits the whole call for `complete`; for `stream` it is the longest wait without receiving anything.
 - Bodies and keys are never logged.
 

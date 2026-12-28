@@ -5,6 +5,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [3.5.7]
+
+### Added
+- `FakeLLMProvider`: replies without a key or network, streams a word at a time, asks for `set_theme` and can be told to fail
+- `ClaudeProvider` for the Claude Messages API (version 2026-10-21). It never sends `temperature` or `topP`, which that version rejects
+- `CustomLLMProvider` for any other server
+- `AIError.foundationCode`, `severity` and `toSyzygyError()`
+- `InMemoryMemoryManager` and `InMemoryRAGProvider` (keyword search)
+
 ## [3.5.0] - 2026-12-26
 
 ### Breaking Changes
@@ -100,7 +109,8 @@ Each entry ends with how to migrate.
 - `RAGProvider` — retrieval-augmented generation interface
 - `MemoryManager` — conversation context management contract
 
-[Unreleased]: https://github.com/Syzygy-Hub/syzygy-ai-rn/compare/3.5.0...HEAD
+[Unreleased]: https://github.com/Syzygy-Hub/syzygy-ai-rn/compare/3.5.7...HEAD
+[3.5.7]: https://github.com/Syzygy-Hub/syzygy-ai-rn/compare/3.5.0...3.5.7
 [3.5.0]: https://github.com/Syzygy-Hub/syzygy-ai-rn/compare/3.0.0...3.5.0
 [3.0.0]: https://github.com/Syzygy-Hub/syzygy-ai-rn/compare/1.1.0...3.0.0
 [1.1.0]: https://github.com/Syzygy-Hub/syzygy-ai-rn/compare/1.0.0...1.1.0
