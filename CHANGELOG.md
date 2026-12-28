@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [3.5.7]
 
 ### Added
+- Documented that React Native on Android keeps `x-api-key` across redirects, with an app-side guard in the README.
 - `FakeLLMProvider`: replies without a key or network, streams a word at a time, asks for `set_theme` and can be told to fail
 - `ClaudeProvider` for the Claude Messages API (version 2026-10-21). It never sends `temperature` or `topP`, which that version rejects
 - `CustomLLMProvider` for any other server
