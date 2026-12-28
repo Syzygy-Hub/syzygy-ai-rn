@@ -234,43 +234,20 @@ The default `XhrTransport` uses `XMLHttpRequest`, because React Native's `fetch`
 - `XMLHttpRequest` follows redirects and cannot be told not to. A redirected response is rejected with a `provider` error, but the redirected request has already been made, and which headers go with it is up to the platform. Point `baseUrl` at an address that does not redirect.
 
 - **iOS:** React Native drops all headers when it follows a redirect, so the key is not sent on.
-- **Android:** React Native removes `Authorization` for a different server but keeps custom headers, so `x-api-key` **is sent on**. If your app sends an API key, add this file to your Android app and call `KeepApiKeyOnItsServer.install()` in `MainApplication.onCreate()`. The Example app does this.
+- **Android:** React Native removes `Authorization` for a different server but keeps custom headers such as `x-api-key`. This package includes a small Android guard that removes key headers from any request redirected to another server. It is added by autolinking and switches itself on; rebuild the Android app after installing. Because the package now has Android code, it does not work in Expo Go.
+
+React Native has one slot for a custom network client. If your app calls `NetworkingModule.setCustomClientBuilder` itself, that replaces the guard. To keep both, add it in your builder:
 
 ```kotlin
-package com.yourapp // your app package
+import com.syzygy.ai.reactnative.KeepApiKeyOnItsServer
 
-import com.facebook.react.modules.network.NetworkingModule
-import okhttp3.Interceptor
-import okhttp3.Response
-
-/**
- * React Native on Android follows redirects and keeps custom headers, so an API key could be
- * sent on to another server. This removes key headers from any request whose scheme, host or
- * port differs from the one the app asked for. (`Authorization` is already removed by OkHttp,
- * and on iOS React Native drops all headers when it follows a redirect.)
- *
- * Copy this into an app that sends an API key with `syzygy-ai-rn`, and call [install] once.
- */
-object KeepApiKeyOnItsServer : Interceptor {
-  private val keyHeaders = listOf("x-api-key", "api-key", "x-goog-api-key")
-
-  fun install() {
-    NetworkingModule.setCustomClientBuilder { builder -> builder.addNetworkInterceptor(this) }
-  }
-
-  override fun intercept(chain: Interceptor.Chain): Response {
-    val asked = chain.call().request().url
-    val request = chain.request()
-    val going = request.url
-    if (asked.scheme == going.scheme && asked.host == going.host && asked.port == going.port) {
-      return chain.proceed(request)
-    }
-    val stripped = request.newBuilder()
-    keyHeaders.forEach { stripped.removeHeader(it) }
-    return chain.proceed(stripped.build())
-  }
+NetworkingModule.setCustomClientBuilder { builder ->
+  builder.addNetworkInterceptor(KeepApiKeyOnItsServer)
+  // your own settings
 }
 ```
+
+To switch the guard off, call `NetworkingModule.setCustomClientBuilder(null)` in `onCreate()` after `loadReactNative`.
 - `timeoutMs` (default 60000) limits the whole call for `complete`; for `stream` it is the longest wait without receiving anything.
 - Bodies and keys are never logged.
 

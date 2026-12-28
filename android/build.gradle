@@ -1,0 +1,30 @@
+// The Android part of syzygy-ai-rn: the guard that keeps API keys off redirects.
+// React Native autolinking adds it to the app.
+
+apply plugin: "com.android.library"
+
+def agpMajor = com.android.Version.ANDROID_GRADLE_PLUGIN_VERSION.tokenize(".")[0].toInteger()
+def builtInKotlin = providers.gradleProperty("android.builtInKotlin").orNull
+if (agpMajor <= 8 || (builtInKotlin != null && !builtInKotlin.toBoolean())) {
+    apply plugin: "org.jetbrains.kotlin.android"
+}
+
+def rootExt = { name, fallback -> rootProject.ext.has(name) ? rootProject.ext.get(name) : fallback }
+
+android {
+    namespace "com.syzygy.ai.reactnative"
+    compileSdk rootExt("compileSdkVersion", 36)
+
+    defaultConfig {
+        minSdk rootExt("minSdkVersion", 24)
+    }
+}
+
+repositories {
+    mavenCentral()
+    google()
+}
+
+dependencies {
+    implementation "com.facebook.react:react-android"
+}

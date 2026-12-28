@@ -46,7 +46,7 @@ function parseHeaders(raw: string | null): Record<string, string> {
  * `XMLHttpRequest` follows redirects and cannot be told not to. A redirected response is
  * rejected with a `provider` error, but the redirected request has already been made.
  * On iOS React Native drops all headers from it; on Android custom headers such as
- * `x-api-key` are kept, so apps should add the guard described in the README.
+ * `x-api-key` are kept, so this package ships an Android guard that removes them for another server (see the README).
  */
 export class XhrTransport implements HttpTransport {
   constructor(private readonly createXhr: () => XhrLike = platformXhr) {}
