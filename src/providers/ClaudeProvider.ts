@@ -81,6 +81,7 @@ export class ClaudeProvider implements LLMProvider {
         try {
           key = await this.config.apiKey();
         } catch (cause) {
+          if (cause instanceof AIError) throw cause;
           throw new AIError('authentication', 'The API key could not be read', { cause });
         }
         if (isOver()) return undefined;

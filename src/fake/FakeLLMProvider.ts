@@ -39,7 +39,8 @@ function respond(request: LLMRequest): LLMResponse {
     ? [{ id: 'fake-call-1', name: 'set_theme', arguments: { theme } }]
     : [];
   const promptTokens = request.messages.reduce(
-    (sum, m) => sum + countWords(m.text) + countWords(m.toolCallResult?.content ?? ''),
+    // A tool message is counted by its result, so that it is not counted twice.
+    (sum, m) => sum + countWords(m.toolCallResult?.content ?? m.text),
     0,
   );
   const completionTokens = countWords(text);
@@ -162,6 +163,6 @@ export class FakeLLMProvider implements LLMProvider {
   }
 
   private failure(code: AIErrorCode): AIError {
-    return new AIError(code, `The fake provider was told to fail with ${code}`);
+    return new AIError(code, 'The fake provider was told to fail');
   }
 }

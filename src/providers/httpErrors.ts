@@ -35,7 +35,8 @@ function codeFor(status: number, bodyCode: string | undefined): AIErrorCode {
 /** A server's message with `secrets` removed. */
 export function scrub(message: string, secrets: string[]): string {
   let result = message;
-  for (const secret of secrets) {
+  // Longest first, so that a secret holding another one is not left in pieces.
+  for (const secret of [...secrets].sort((a, b) => b.length - a.length)) {
     if (secret.length > 3) result = result.split(secret).join('[redacted]');
   }
   return result.slice(0, 500);

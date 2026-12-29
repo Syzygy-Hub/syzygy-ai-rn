@@ -95,3 +95,22 @@ describe('InMemoryRAGProvider', () => {
     expect(await rag.retrieve('weather')).toEqual([]);
   });
 });
+
+it('moves a RAG document added again to the end', async () => {
+  const rag = new InMemoryRAGProvider();
+  await rag.add({ id: 'a', text: 'cat' });
+  await rag.add({ id: 'b', text: 'cat' });
+  await rag.add({ id: 'a', text: 'cat' });
+  expect((await rag.retrieve('cat')).map((chunk) => chunk.id)).toEqual(['b', 'a']);
+});
+
+it('returns everything from a namespace without a limit', async () => {
+  const memory = new InMemoryMemoryManager();
+  for (let i = 0; i < 30; i++) {
+    await memory.addToNamespace(
+      { id: `${i}`, content: 'cat', type: 'note', timestamp: createSyzygyTimestamp(i) },
+      'n',
+    );
+  }
+  expect(await memory.retrieveFromNamespace('cat', 'n')).toHaveLength(30);
+});

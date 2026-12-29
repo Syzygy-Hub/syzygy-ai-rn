@@ -1,4 +1,4 @@
-import { ClaudeProvider, ContentPart, LLMMessage } from '..';
+import { AIError, ClaudeProvider, ContentPart, LLMMessage } from '..';
 import type { ClaudeConfig, LLMRequest, LLMStreamEvent } from '..';
 import { FakeTransport } from './support/fakeTransport';
 import type { Reply } from './support/fakeTransport';
@@ -344,7 +344,7 @@ describe('errors', () => {
     });
     const error = await provider.complete(request()).catch((e: unknown) => e);
     expect(error).toMatchObject({ code, status, message: `HTTP ${status}: no [redacted]` });
-    expect(error).toMatchObject({ retryAfterMs: status === 429 ? 2000 : undefined });
+    expect(error).toMatchObject({ retryAfterMs: 2000 });
   });
 
   it('knows a prompt that is too long', async () => {
@@ -366,4 +366,58 @@ describe('errors', () => {
     await expect(provider.complete(request())).rejects.toMatchObject({ code: 'authentication' });
     expect(transport.requests).toEqual([]);
   });
+});
+
+describe('errors and names', () => {
+  it.each(['complete', 'stream'] as const)(
+    'treats "prompt is too long" inside a 2xx %s as context_length_exceeded',
+    async (call) => {
+      const error = { type: 'invalid_request_error', message: 'Prompt is too long: 9 > 8' };
+      const body =
+        call === 'complete'
+          ? JSON.stringify({ type: 'error', error })
+          : sse({ type: 'error', error } as { type: string });
+      const { provider } = setup({ body: [body] });
+      const run =
+        call === 'complete' ? provider.complete(request()) : collect(provider.stream(request()));
+      await expect(run).rejects.toMatchObject({ code: 'context_length_exceeded' });
+    },
+  );
+
+  it('rejects a streamed tool_use without a name before any event', async () => {
+    const body = sse({
+      type: 'content_block_start',
+      index: 0,
+      content_block: { type: 'tool_use', id: 't' },
+    } as { type: string });
+    const { provider } = setup({ body: [body] });
+    const iterator = provider.stream(request())[Symbol.asyncIterator]();
+    await expect(iterator.next()).rejects.toMatchObject({ code: 'invalid_response' });
+  });
+
+  it('calls a 200 reply to stream that is not an event stream stream_interrupted', async () => {
+    const { provider } = setup(message());
+    await expect(collect(provider.stream(request()))).rejects.toMatchObject({
+      code: 'stream_interrupted',
+    });
+  });
+
+  it('passes an AIError from the key function through', async () => {
+    const thrown = new AIError('rate_limited', 'slow down');
+    const { provider } = setup(message(), {
+      apiKey: async () => {
+        throw thrown;
+      },
+    });
+    await expect(provider.complete(request())).rejects.toBe(thrown);
+  });
+});
+
+it('says why a URL with a user name is refused', async () => {
+  const { provider, transport } = setup(message(), { baseUrl: 'https://user@api.example.com' });
+  await expect(provider.complete(request())).rejects.toMatchObject({
+    code: 'invalid_request',
+    message: 'The URL must not contain a user name or password',
+  });
+  expect(transport.requests).toHaveLength(0);
 });

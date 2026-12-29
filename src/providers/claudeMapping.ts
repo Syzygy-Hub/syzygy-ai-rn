@@ -11,6 +11,7 @@ import { errorBody, httpMessage, retryAfterMs, scrub } from './httpErrors';
 import { makeToolCall } from './openAIMapping';
 
 const DEFAULT_MAX_TOKENS = 16000;
+const PROMPT_TOO_LONG = /prompt is too long/i;
 
 // ── Request ────────────────────────────────────────────────────────────────
 
@@ -165,9 +166,10 @@ export function claudeStreamError(value: JSONValue | undefined, secrets: string[
     timeout_error: 'timeout',
   };
   const type = JSONValue.string(error?.type) ?? '';
-  const code = Object.prototype.hasOwnProperty.call(codes, type) ? codes[type] : 'provider';
+  const named = Object.prototype.hasOwnProperty.call(codes, type) ? codes[type] : 'provider';
   const message = JSONValue.string(error?.message) ?? 'The provider reported an error';
-  return new AIError(code, scrub(message, secrets));
+  const tooLong = named === 'invalid_request' && PROMPT_TOO_LONG.test(message);
+  return new AIError(tooLong ? 'context_length_exceeded' : named, scrub(message, secrets));
 }
 
 function claudeCode(status: number, message: string): AIErrorCode {
@@ -176,7 +178,7 @@ function claudeCode(status: number, message: string): AIErrorCode {
   if (status === 404) return 'not_found';
   if (status === 408 || status === 504) return 'timeout';
   if (status === 429) return 'rate_limited';
-  if (status === 400 && /prompt is too long/i.test(message)) return 'context_length_exceeded';
+  if (status === 400 && PROMPT_TOO_LONG.test(message)) return 'context_length_exceeded';
   return status >= 400 && status < 500 ? 'invalid_request' : 'provider';
 }
 
@@ -190,7 +192,7 @@ export function claudeHttpError(
   const detail = JSONValue.string(errorBody(body)?.message);
   return new AIError(claudeCode(status, detail ?? ''), httpMessage(status, detail, secrets), {
     status,
-    retryAfterMs: status === 429 ? retryAfterMs(headers['retry-after']) : undefined,
+    retryAfterMs: retryAfterMs(headers['retry-after']),
   });
 }
 

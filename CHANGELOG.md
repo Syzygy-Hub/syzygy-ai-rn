@@ -5,15 +5,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-## [3.5.7]
+## [3.5.7] - 2026-12-29
 
 ### Added
-- Android guard that keeps API key headers off requests redirected to another server. It switches itself on; rebuild the app. The package now has Android code, so it does not work in Expo Go
+- Android guard that removes headers whose names contain `token`, `secret`, `key`, `auth` or `cookie` from requests redirected to another server (the body is still resent on a 307 or 308). It switches itself on; rebuild the app. The package now has Android code, so it does not work in Expo Go
 - `FakeLLMProvider`: replies without a key or network, streams a word at a time, asks for `set_theme` and can be told to fail
 - `ClaudeProvider` for the Claude Messages API (version 2026-10-21). It never sends `temperature` or `topP`, which that version rejects
 - `CustomLLMProvider` for any other server
 - `AIError.foundationCode`, `severity` and `toSyzygyError()`
 - `InMemoryMemoryManager` and `InMemoryRAGProvider` (keyword search)
+
+### Fixed
+- A URL with a user name or password is refused with "The URL must not contain a user name or password"
+- `OpenAICompatibleProvider`: header values and the key are removed from error messages sent with a 2xx status or in a stream
+- `OpenAICompatibleProvider`: an `AIError` thrown by the key function is passed on unchanged
 
 ## [3.5.0] - 2026-12-26
 

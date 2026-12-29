@@ -6,8 +6,11 @@ const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 /** Throws `invalid_request` unless the key can safely be sent to this URL. */
 export function checkUrl(url: string, allowInsecureHttp: boolean): void {
   const match = URL_PATTERN.exec(url);
-  // Backslashes, spaces and user info are read differently by different URL parsers.
-  if (!match || /[\s\\]/.test(url) || match[2] === '' || match[2].includes('@')) {
+  if (match?.[2].includes('@')) {
+    throw new AIError('invalid_request', 'The URL must not contain a user name or password');
+  }
+  // Backslashes and spaces are read differently by different URL parsers.
+  if (!match || /[\s\\]/.test(url) || match[2] === '') {
     throw new AIError('invalid_request', 'The base URL is not a valid http or https URL');
   }
   const scheme = match[1].toLowerCase();

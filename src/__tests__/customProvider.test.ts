@@ -96,3 +96,52 @@ it('keeps the https rule and cancellation', async () => {
   controller.abort();
   await expect(pending).rejects.toBeInstanceOf(AIError);
 });
+
+it('fills an empty done from the earlier events and passes blank lines on', async () => {
+  const seen: string[] = [];
+  const toolCall = { id: 'c', name: 't', arguments: {} };
+  const usage = { promptTokens: 1, completionTokens: 2, totalTokens: 3 };
+  const { provider } = setup(
+    { body: ['a\n\nEND\n'] },
+    {
+      ...spec,
+      streamReader: () => (line) => {
+        seen.push(line);
+        if (line === 'END') return [{ type: 'done', response: reply('') }];
+        if (line === '') return [];
+        return [
+          { type: 'textDelta', text: line },
+          { type: 'toolCallEnd', index: 0, toolCall },
+          { type: 'usage', tokenUsage: usage },
+        ];
+      },
+    },
+  );
+  const events = await collect(provider.stream(request));
+  expect(seen).toEqual(['a', '', 'END']);
+  expect(events[events.length - 1]).toEqual({
+    type: 'done',
+    response: {
+      content: 'a',
+      parts: [{ type: 'text', text: 'a' }],
+      toolCalls: [toolCall],
+      tokenUsage: usage,
+    },
+  });
+});
+
+it('removes header values from an AIError the app code throws', async () => {
+  const { provider } = setup(
+    { body: ['x'] },
+    {
+      ...spec,
+      parseResponse: () => {
+        throw new AIError('provider', 'echo secret-token');
+      },
+    },
+  );
+  await expect(provider.complete(request)).rejects.toMatchObject({
+    code: 'provider',
+    message: 'echo [redacted]',
+  });
+});

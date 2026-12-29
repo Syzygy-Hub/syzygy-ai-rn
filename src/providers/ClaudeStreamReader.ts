@@ -106,12 +106,14 @@ export class ClaudeStreamReader implements StreamReader {
     const block: Block = { start, text: '', signature: '', toolIndex: this.toolCount };
     this.blocks.set(index, block);
     if (start.type === 'tool_use') {
+      const name = JSONValue.string(start.name);
+      if (!name) throw new AIError('invalid_response', 'A tool call has no name');
       this.toolCount += 1;
       this.emit({
         type: 'toolCallStart',
         index: block.toolIndex,
         id: JSONValue.string(start.id) ?? '',
-        name: JSONValue.string(start.name) ?? '',
+        name,
       });
     } else if (start.type === 'text') {
       this.text(block, JSONValue.string(start.text) ?? '');

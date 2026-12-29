@@ -3,11 +3,14 @@ import type { LLMProvider } from '../contracts/llm/LLMProvider';
 import type { LLMRequest } from '../contracts/llm/LLMRequest';
 import type { LLMResponse } from '../contracts/llm/LLMResponse';
 import type { LLMStreamEvent } from '../contracts/llm/LLMStreamEvent';
+import type { ToolCall } from '../contracts/llm/ToolCall';
+import type { TokenUsage } from '../contracts/llm/LLMResponse';
 import { completeExchange, headerSecrets, LineBuffer, lowerCaseHeaders } from './exchange';
 import { streamExchange } from './exchange';
 import type { Exchange, StreamReader } from './exchange';
-import { httpError } from './httpErrors';
+import { httpError, scrub } from './httpErrors';
 import type { HttpTransport, TransportRequest } from './HttpTransport';
+import { buildParts } from './openAIMapping';
 import { checkUrl } from './url';
 import { XhrTransport } from './XhrTransport';
 
@@ -47,12 +50,23 @@ export interface CustomProviderOptions {
   transport?: HttpTransport;
 }
 
-/** An `AIError` from the app's code is kept; anything else it throws is wrapped. */
-function readWith<T>(read: () => T): T {
+/** `error` itself, or a copy without the header values its message holds. */
+function withoutSecrets(error: AIError, secrets: string[]): AIError {
+  const message = scrub(error.message, secrets);
+  if (message === error.message.slice(0, message.length)) return error;
+  const { status, retryAfterMs, cause } = error;
+  return new AIError(error.code, message, { status, retryAfterMs, cause });
+}
+
+/**
+ * An `AIError` from the app's code is kept, without any header value in its message; anything
+ * else it throws is wrapped.
+ */
+function readWith<T>(read: () => T, secrets: () => string[]): T {
   try {
     return read();
   } catch (cause) {
-    if (cause instanceof AIError) throw cause;
+    if (cause instanceof AIError) throw withoutSecrets(cause, secrets());
     throw new AIError('invalid_response', 'The response could not be read', { cause });
   }
 }
@@ -61,17 +75,48 @@ class CustomStreamReader implements StreamReader {
   private readonly lines: LineBuffer;
   done = false;
 
-  constructor(read: (line: string) => LLMStreamEvent[], emit: (event: LLMStreamEvent) => void) {
+  private text = '';
+  private thinking = '';
+  private readonly calls = new Map<number, ToolCall>();
+  private usage?: TokenUsage;
+
+  constructor(
+    read: (line: string) => LLMStreamEvent[],
+    emit: (event: LLMStreamEvent) => void,
+    secrets: () => string[],
+  ) {
     this.lines = new LineBuffer((line) => {
       if (this.done) return;
-      for (const event of readWith(() => read(line))) {
-        emit(event);
+      for (const event of readWith(() => read(line), secrets)) {
         if (event.type === 'done') {
           this.done = true;
+          emit({ type: 'done', response: this.filled(event.response) });
           return;
         }
+        this.collect(event);
+        emit(event);
       }
     });
+  }
+
+  private collect(event: LLMStreamEvent): void {
+    if (event.type === 'textDelta') this.text += event.text;
+    else if (event.type === 'thinkingDelta') this.thinking += event.text;
+    else if (event.type === 'toolCallEnd') this.calls.set(event.index, event.toolCall);
+    else if (event.type === 'usage') this.usage = event.tokenUsage;
+  }
+
+  /** A `done` response with no text, parts or tool calls is filled from the earlier events. */
+  private filled(response: LLMResponse): LLMResponse {
+    const { content, parts, toolCalls } = response;
+    if (content !== '' || parts.length > 0 || toolCalls.length > 0) return response;
+    return {
+      ...response,
+      content: this.text,
+      parts: buildParts(this.thinking, this.text),
+      toolCalls: [...this.calls].sort((a, b) => a[0] - b[0]).map(([, call]) => call),
+      tokenUsage: response.tokenUsage ?? this.usage,
+    };
   }
 
   push(chunk: string): void {
@@ -108,21 +153,25 @@ export class CustomLLMProvider implements LLMProvider {
   }
 
   complete(request: LLMRequest): Promise<LLMResponse> {
-    return completeExchange(this.exchange(request, false), (body) =>
-      readWith(() => this.spec.parseResponse(body, request)),
+    const secrets: string[] = [];
+    return completeExchange(this.exchange(request, false, secrets), (body) =>
+      readWith(
+        () => this.spec.parseResponse(body, request),
+        () => secrets,
+      ),
     );
   }
 
   stream(request: LLMRequest): AsyncIterable<LLMStreamEvent> {
+    const secrets: string[] = [];
     return streamExchange(
-      () => this.exchange(request, true),
-      (emit) => new CustomStreamReader(this.spec.streamReader(request), emit),
+      () => this.exchange(request, true, secrets),
+      (emit) => new CustomStreamReader(this.spec.streamReader(request), emit, () => secrets),
     );
   }
 
-  private exchange(request: LLMRequest, stream: boolean): Exchange {
-    // Removed from server messages in case the server echoes them.
-    let secrets: string[] = [];
+  /** `secrets`, removed from error messages, is filled once the request is built. */
+  private exchange(request: LLMRequest, stream: boolean, secrets: string[]): Exchange {
     return {
       transport: this.transport,
       stream,
@@ -138,7 +187,7 @@ export class CustomLLMProvider implements LLMProvider {
           throw new AIError('invalid_request', 'The request could not be built', { cause });
         }
         checkUrl(built.url, this.options.allowInsecureHttp ?? false);
-        secrets = headerSecrets(built.headers);
+        secrets.push(...headerSecrets(built.headers));
         return {
           url: built.url,
           method: 'POST',

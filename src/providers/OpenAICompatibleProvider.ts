@@ -5,7 +5,7 @@ import type { LLMResponse } from '../contracts/llm/LLMResponse';
 import type { LLMStreamEvent } from '../contracts/llm/LLMStreamEvent';
 import { JSONValue } from '../types/JSONValue';
 import { EventQueue } from './EventQueue';
-import { httpError } from './httpErrors';
+import { httpError, scrub } from './httpErrors';
 import type { HttpTransport, TransportRequest } from './HttpTransport';
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
@@ -58,7 +58,8 @@ export class OpenAICompatibleProvider implements LLMProvider {
   complete(request: LLMRequest): Promise<LLMResponse> {
     return new Promise((resolve, reject) => {
       let body = '';
-      this.start(request, false, {
+      const secrets = headerSecrets(this.config.headers);
+      this.start(request, false, secrets, {
         data: (text) => {
           body += text;
           return false;
@@ -69,7 +70,8 @@ export class OpenAICompatibleProvider implements LLMProvider {
           const error = JSONValue.object(JSONValue.object(json)?.error);
           if (error) {
             const message = JSONValue.string(error.message);
-            throw new AIError('provider', message ?? 'The provider reported an error');
+            const text = message ?? 'The provider reported an error';
+            throw new AIError('provider', scrub(text, secrets));
           }
           resolve(parseResponse(json, this.providerName, request.model));
         },
@@ -82,12 +84,14 @@ export class OpenAICompatibleProvider implements LLMProvider {
     return {
       [Symbol.asyncIterator]: (): AsyncIterator<LLMStreamEvent> =>
         new EventQueue<LLMStreamEvent>((queue) => {
+          const secrets = headerSecrets(this.config.headers);
           const assembler = new StreamAssembler(
             (event) => queue.push(event),
             this.providerName,
             request.model,
+            secrets,
           );
-          return this.start(request, true, {
+          return this.start(request, true, secrets, {
             data: (text) => {
               assembler.push(text);
               if (!assembler.sawDone) return false;
@@ -107,10 +111,16 @@ export class OpenAICompatibleProvider implements LLMProvider {
     };
   }
 
-  /** Runs one exchange and returns a function that cancels it silently. */
-  private start(request: LLMRequest, stream: boolean, listener: Listener): () => void {
-    // Removed from server messages in case the server echoes them.
-    const secrets = headerSecrets(this.config.headers);
+  /**
+   * Runs one exchange and returns a function that cancels it silently. `secrets` are removed
+   * from server messages in case the server echoes them; the key is added once it is read.
+   */
+  private start(
+    request: LLMRequest,
+    stream: boolean,
+    secrets: string[],
+    listener: Listener,
+  ): () => void {
     const prepare = async (isOver: () => boolean): Promise<TransportRequest | undefined> => {
       const url = `${this.config.baseUrl.replace(/\/+$/, '')}/chat/completions`;
       checkUrl(url, this.config.allowInsecureHttp ?? false);
@@ -119,6 +129,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
       try {
         key = await this.config.apiKey?.();
       } catch (cause) {
+        if (cause instanceof AIError) throw cause;
         throw new AIError('authentication', 'The API key could not be read', { cause });
       }
       if (isOver()) return undefined;

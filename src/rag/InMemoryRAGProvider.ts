@@ -13,8 +13,9 @@ export interface RAGDocument {
 export class InMemoryRAGProvider implements RAGProvider {
   private readonly documents = new Map<string, RAGDocument>();
 
-  /** A document with an id already there replaces it. */
+  /** A document with an id already there replaces it, and counts as added last. */
   async add(document: RAGDocument): Promise<void> {
+    this.documents.delete(document.id);
     this.documents.set(document.id, { ...document, metadata: { ...document.metadata } });
   }
 

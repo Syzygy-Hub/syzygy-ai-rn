@@ -128,3 +128,28 @@ it.each<[AIErrorCode, string]>([
     ['server_error', 'network_unavailable', 'timeout'].includes(foundation),
   );
 });
+
+it('counts a tool result once and says it was told to fail', async () => {
+  const result = { toolCallId: 'c', content: 'two words' };
+  const message = new LLMMessage('tool', 'two words', { toolCallResult: result });
+  const fake = new FakeLLMProvider({ delayMs: 0 });
+  const response = await fake.complete({ model: 'fake', messages: [message] });
+  expect(response.tokenUsage?.promptTokens).toBe(2);
+  const failing = new FakeLLMProvider({ delayMs: 0, failWith: 'provider' });
+  await expect(failing.complete({ model: 'fake', messages: [message] })).rejects.toThrow(
+    new AIError('provider', 'The fake provider was told to fail'),
+  );
+});
+
+it('waits delayMs before a stream fails', async () => {
+  jest.useFakeTimers();
+  const failing = new FakeLLMProvider({ delayMs: 100, failWith: 'provider' });
+  let failed = false;
+  const run = collect(failing.stream(ask('hi'))).catch(() => (failed = true));
+  await jest.advanceTimersByTimeAsync(99);
+  expect(failed).toBe(false);
+  await jest.advanceTimersByTimeAsync(1);
+  await run;
+  expect(failed).toBe(true);
+  jest.useRealTimers();
+});
