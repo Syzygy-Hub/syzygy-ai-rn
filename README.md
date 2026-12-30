@@ -27,7 +27,7 @@ Part of the Syzygy cross-platform mobile ecosystem. See the [ecosystem architect
 
 - React Native 0.71+
 - TypeScript 5+
-- Node.js 20+
+- Node.js 22.13+
 
 ### Dependencies
 

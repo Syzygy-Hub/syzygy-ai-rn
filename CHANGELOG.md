@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [3.5.7] - 2026-12-29
 
+### Changed
+- Minimum Node.js raised to 22.13.
+
 ### Added
 - Android guard that removes headers whose names contain `token`, `secret`, `key`, `auth` or `cookie` from requests redirected to another server (the body is still resent on a 307 or 308). It switches itself on; rebuild the app. The package now has Android code, so it does not work in Expo Go
 - `FakeLLMProvider`: replies without a key or network, streams a word at a time, asks for `set_theme` and can be told to fail
