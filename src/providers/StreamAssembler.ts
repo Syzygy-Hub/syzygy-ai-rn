@@ -12,6 +12,7 @@ import {
   mapUsage,
   reasoningText,
 } from './openAIMapping';
+import { scrub } from './httpErrors';
 
 interface PendingCall {
   id?: string;
@@ -40,6 +41,8 @@ export class StreamAssembler {
     private readonly emit: (event: LLMStreamEvent) => void,
     private readonly providerName: string,
     private readonly requestedModel: string,
+    /** Removed from error messages the server sends. */
+    private readonly secrets: string[] = [],
   ) {}
 
   /** True once a finish_reason has arrived, so the response is complete. */
@@ -113,7 +116,8 @@ export class StreamAssembler {
   private chunk(root: JSONObject): void {
     if (root.error !== undefined && root.error !== null) {
       const message = JSONValue.string(JSONValue.object(root.error)?.message);
-      throw new AIError('provider', message ?? 'The provider reported an error in the stream');
+      const text = message ?? 'The provider reported an error in the stream';
+      throw new AIError('provider', scrub(text, this.secrets));
     }
     this.id = JSONValue.string(root.id) ?? this.id;
     this.model = JSONValue.string(root.model) ?? this.model;

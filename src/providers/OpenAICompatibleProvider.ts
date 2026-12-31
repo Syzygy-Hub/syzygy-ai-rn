@@ -5,15 +5,21 @@ import type { LLMResponse } from '../contracts/llm/LLMResponse';
 import type { LLMStreamEvent } from '../contracts/llm/LLMStreamEvent';
 import { JSONValue } from '../types/JSONValue';
 import { EventQueue } from './EventQueue';
-import { httpError } from './httpErrors';
-import type { HttpTransport } from './HttpTransport';
+import { httpError, scrub } from './httpErrors';
+import type { HttpTransport, TransportRequest } from './HttpTransport';
+import {
+  DEFAULT_REQUEST_TIMEOUT_MS,
+  headerSecrets,
+  lowerCaseHeaders,
+  runExchange,
+} from './exchange';
+import type { Listener } from './exchange';
 import { buildBody, parseResponse } from './openAIMapping';
 import { StreamAssembler } from './StreamAssembler';
 import { checkUrl } from './url';
 import { XhrTransport } from './XhrTransport';
 
-export const DEFAULT_REQUEST_TIMEOUT_MS = 60000;
-const MAX_ERROR_BODY = 65536;
+export { DEFAULT_REQUEST_TIMEOUT_MS };
 
 export interface OpenAICompatibleConfig {
   /** Including `/v1`, for example `https://api.example.com/v1`. */
@@ -39,19 +45,6 @@ export interface OpenAICompatibleConfig {
   transport?: HttpTransport;
 }
 
-interface Listener {
-  /** A piece of a 2xx body. Return true when nothing more is needed. */
-  data(text: string): boolean;
-  /** A 2xx response ended; `failure` is set if it was cut off or went quiet. */
-  close(failure?: AIError): void;
-  /** Anything else that stops the request. */
-  fail(error: AIError): void;
-}
-
-function toAIError(error: unknown, message: string): AIError {
-  return error instanceof AIError ? error : new AIError('network', message, { cause: error });
-}
-
 /** An `LLMProvider` for any server that speaks the OpenAI Chat Completions API. */
 export class OpenAICompatibleProvider implements LLMProvider {
   private readonly transport: HttpTransport;
@@ -65,7 +58,8 @@ export class OpenAICompatibleProvider implements LLMProvider {
   complete(request: LLMRequest): Promise<LLMResponse> {
     return new Promise((resolve, reject) => {
       let body = '';
-      this.start(request, false, {
+      const secrets = headerSecrets(this.config.headers);
+      this.start(request, false, secrets, {
         data: (text) => {
           body += text;
           return false;
@@ -76,7 +70,8 @@ export class OpenAICompatibleProvider implements LLMProvider {
           const error = JSONValue.object(JSONValue.object(json)?.error);
           if (error) {
             const message = JSONValue.string(error.message);
-            throw new AIError('provider', message ?? 'The provider reported an error');
+            const text = message ?? 'The provider reported an error';
+            throw new AIError('provider', scrub(text, secrets));
           }
           resolve(parseResponse(json, this.providerName, request.model));
         },
@@ -89,12 +84,14 @@ export class OpenAICompatibleProvider implements LLMProvider {
     return {
       [Symbol.asyncIterator]: (): AsyncIterator<LLMStreamEvent> =>
         new EventQueue<LLMStreamEvent>((queue) => {
+          const secrets = headerSecrets(this.config.headers);
           const assembler = new StreamAssembler(
             (event) => queue.push(event),
             this.providerName,
             request.model,
+            secrets,
           );
-          return this.start(request, true, {
+          return this.start(request, true, secrets, {
             data: (text) => {
               assembler.push(text);
               if (!assembler.sawDone) return false;
@@ -114,71 +111,17 @@ export class OpenAICompatibleProvider implements LLMProvider {
     };
   }
 
-  /** Runs one exchange and returns a function that cancels it silently. */
-  private start(request: LLMRequest, stream: boolean, listener: Listener): () => void {
-    const { signal } = request;
-    const timeoutMs = request.timeoutMs ?? this.config.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
-    let over = false;
-    let abort: (() => void) | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let status = 0;
-    let responseHeaders: Record<string, string> = {};
-    let errorText = '';
-    // Removed from server messages in case the server echoes them.
-    const secrets = Object.values(this.config.headers ?? {}).flatMap((value) => [
-      value,
-      value.replace(/^\w+\s+/, ''),
-    ]);
-
-    const stop = (): void => {
-      if (over) return;
-      over = true;
-      if (timer !== undefined) clearTimeout(timer);
-      signal?.removeEventListener('abort', onAbort);
-      abort?.();
-    };
-    const fail = (error: AIError): void => {
-      if (over) return;
-      stop();
-      listener.fail(error);
-    };
-    const succeeded = (): boolean => status >= 200 && status < 300;
-    const close = (failure?: AIError): void => {
-      if (over) return;
-      stop();
-      try {
-        listener.close(failure);
-      } catch (error) {
-        listener.fail(
-          error instanceof AIError
-            ? error
-            : new AIError('invalid_response', 'The response could not be read', { cause: error }),
-        );
-      }
-    };
-    const interrupt = (error: AIError): void => {
-      if (succeeded()) close(error);
-      else if (status !== 0) fail(httpError(status, responseHeaders, errorText, secrets));
-      else fail(error);
-    };
-    const arm = (): void => {
-      if (timer !== undefined) clearTimeout(timer);
-      if (over || !Number.isFinite(timeoutMs) || timeoutMs <= 0) return;
-      timer = setTimeout(
-        () => interrupt(new AIError('timeout', `No response within ${timeoutMs} ms`)),
-        timeoutMs,
-      );
-    };
-    // Stream: the wait restarts with each piece. Complete: one limit for the whole call.
-    const touch = (): void => {
-      if (stream) arm();
-    };
-    function onAbort(): void {
-      fail(new AIError('cancelled', 'The request was cancelled'));
-    }
-
-    const send = async (): Promise<void> => {
-      arm();
+  /**
+   * Runs one exchange and returns a function that cancels it silently. `secrets` are removed
+   * from server messages in case the server echoes them; the key is added once it is read.
+   */
+  private start(
+    request: LLMRequest,
+    stream: boolean,
+    secrets: string[],
+    listener: Listener,
+  ): () => void {
+    const prepare = async (isOver: () => boolean): Promise<TransportRequest | undefined> => {
       const url = `${this.config.baseUrl.replace(/\/+$/, '')}/chat/completions`;
       checkUrl(url, this.config.allowInsecureHttp ?? false);
 
@@ -186,18 +129,16 @@ export class OpenAICompatibleProvider implements LLMProvider {
       try {
         key = await this.config.apiKey?.();
       } catch (cause) {
+        if (cause instanceof AIError) throw cause;
         throw new AIError('authentication', 'The API key could not be read', { cause });
       }
-      if (over) return;
+      if (isOver()) return undefined;
 
       const headers: Record<string, string> = {
         'content-type': 'application/json',
         accept: stream ? 'text/event-stream' : 'application/json',
+        ...lowerCaseHeaders(this.config.headers),
       };
-      // Lower-case names so that a header is never sent twice.
-      for (const [name, value] of Object.entries(this.config.headers ?? {})) {
-        headers[name.toLowerCase()] = value;
-      }
       if (key) {
         headers.authorization = `Bearer ${key}`;
         secrets.push(key);
@@ -216,57 +157,19 @@ export class OpenAICompatibleProvider implements LLMProvider {
         if (error instanceof AIError) throw error;
         throw new AIError('invalid_request', 'The request could not be encoded', { cause: error });
       }
-
-      touch();
-      const started = this.transport.send(
-        { url, method: 'POST', headers, body },
-        {
-          onHead: (code, received) => {
-            if (over) return;
-            status = code;
-            responseHeaders = received;
-            touch();
-          },
-          onText: (text) => {
-            if (over) return;
-            touch();
-            if (!succeeded()) {
-              if (errorText.length < MAX_ERROR_BODY) errorText += text;
-              return;
-            }
-            try {
-              if (listener.data(text)) stop();
-            } catch (error) {
-              fail(toAIError(error, 'The response could not be read'));
-            }
-          },
-          onComplete: () => {
-            if (over) return;
-            if (succeeded()) close();
-            else if (status !== 0) {
-              fail(httpError(status, responseHeaders, errorText, secrets));
-            } else fail(new AIError('network', 'The server sent no response'));
-          },
-          onError: (error) => {
-            if (over) return;
-            const failure = toAIError(error, 'The network request failed');
-            if (failure.code === 'provider') fail(failure);
-            else interrupt(failure);
-          },
-        },
-      );
-      // The exchange may already have ended inside send().
-      if (over) started();
-      else abort = started;
+      return { url, method: 'POST', headers, body };
     };
 
-    if (signal?.aborted) {
-      // Deferred so that callers have the cancel function before the failure arrives.
-      void Promise.resolve().then(onAbort);
-    } else {
-      signal?.addEventListener('abort', onAbort);
-      send().catch((error: unknown) => fail(toAIError(error, 'The request could not be sent')));
-    }
-    return stop;
+    return runExchange(
+      {
+        transport: this.transport,
+        stream,
+        timeoutMs: request.timeoutMs ?? this.config.timeoutMs,
+        signal: request.signal,
+        prepare,
+        errorFor: (status, headers, body) => httpError(status, headers, body, secrets),
+      },
+      listener,
+    );
   }
 }

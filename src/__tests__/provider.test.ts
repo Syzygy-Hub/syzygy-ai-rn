@@ -1,3 +1,4 @@
+import { FakeTransport } from './support/fakeTransport';
 import { AIError, LLMMessage, OpenAICompatibleProvider, Agent } from '../index';
 import type { LLMRequest, LLMStreamEvent, OpenAICompatibleConfig } from '../index';
 import { completion, delta, event, FakeServer, json, raw, toolCall } from './support/fakeServer';
@@ -332,4 +333,25 @@ describe('default transport', () => {
     server.reply(json(500, { error: { code: 'context_length_exceeded' } }));
     expect(await codeOf(provider().complete(request()))).toBe('provider');
   });
+});
+
+it('removes the key from an error sent with a 2xx status', async () => {
+  const error = { message: 'bad sk-test-123 and abcd' };
+  for (const [body, call] of [
+    [JSON.stringify({ error }), 'complete'],
+    [`data: ${JSON.stringify({ error })}\n\n`, 'stream'],
+  ] as const) {
+    const subject = new OpenAICompatibleProvider({
+      baseUrl: 'https://llm.test/v1',
+      apiKey: async () => 'sk-test-123',
+      headers: { 'X-App': 'Token abcd' },
+      transport: new FakeTransport({ body: [body] }),
+    });
+    const ask = { model: 'm', messages: [new LLMMessage('user', 'hi')] };
+    const run = async (): Promise<void> => {
+      if (call === 'complete') await subject.complete(ask);
+      else await subject.stream(ask)[Symbol.asyncIterator]().next();
+    };
+    await expect(run()).rejects.toMatchObject({ message: 'bad [redacted] and [redacted]' });
+  }
 });

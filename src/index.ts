@@ -19,3 +19,16 @@ export type { HttpTransport, TransportHandlers, TransportRequest } from './provi
 export { XhrTransport } from './providers/XhrTransport';
 export type { XhrLike } from './providers/XhrTransport';
 export { SYZYGY_AI_VERSION } from './version';
+export { ClaudeProvider } from './providers/ClaudeProvider';
+export type { ClaudeConfig } from './providers/ClaudeProvider';
+export { CustomLLMProvider } from './providers/CustomLLMProvider';
+export type {
+  CustomProviderOptions,
+  CustomProviderSpec,
+  CustomRequest,
+} from './providers/CustomLLMProvider';
+export { FakeLLMProvider } from './fake/FakeLLMProvider';
+export type { FakeLLMProviderOptions } from './fake/FakeLLMProvider';
+export { InMemoryMemoryManager } from './memory/InMemoryMemoryManager';
+export { InMemoryRAGProvider } from './rag/InMemoryRAGProvider';
+export type { RAGDocument } from './rag/InMemoryRAGProvider';

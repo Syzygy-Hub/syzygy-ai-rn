@@ -1,2 +1,2 @@
 /** The version of syzygy-ai-rn. */
-export const SYZYGY_AI_VERSION = '3.5.0';
+export const SYZYGY_AI_VERSION = '3.5.7';
