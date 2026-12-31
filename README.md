@@ -31,7 +31,7 @@ Part of the Syzygy cross-platform mobile ecosystem. See the [ecosystem architect
 
 ### Dependencies
 
-`syzygy-foundation-rn` 3.5.0 or later.
+`syzygy-foundation-rn` 3.5.7 or later.
 
 ## Installation
 
